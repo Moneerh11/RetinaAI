@@ -223,3 +223,7 @@ __marimo__/
 .streamlit/secrets.toml
 # Dataset files
 /data/
+
+.pytest_cache/
+__pycache__/
+*.png
