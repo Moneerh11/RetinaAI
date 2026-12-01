@@ -1,7 +1,14 @@
 # Data loading and processing
 pandas
+numpy
 openpyxl
 Pillow
+
+# Image processing
+opencv-python
+
+# Machine learning utilities
+scikit-learn
 
 # Testing
 pytest
