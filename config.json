@@ -1,0 +1,6 @@
+{
+    "metadata_path": "data/metadata_classification_DR.xlsx",
+    "images_dir": "data/Fundus_FDR26/images",
+    "output_path": "data/cleaned_metadata.csv",
+    "valid_classes": [0, 1, 2, 3, 4]
+}
