@@ -5,3 +5,8 @@ Pillow
 
 # Testing
 pytest
+
+# Student 2 (Refah) - EDA
+matplotlib   # class distribution plots and image grids
+seaborn      # statistical plots (brightness and size distributions)
+streamlit    # 2_Explore page
