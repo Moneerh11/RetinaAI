@@ -5,22 +5,18 @@ openpyxl
 Pillow
 
 # Image processing
-opencv-python
+opencv-python-headless
 
-# Machine learning utilities
+# Machine learning and AI
 scikit-learn
+tensorflow
+
+# Data visualization
+matplotlib
+seaborn
+
+# Web application
+streamlit
 
 # Testing
 pytest
-
-# Student 2 (Refah) - EDA
-matplotlib   # class distribution plots and image grids
-seaborn      # statistical plots (brightness and size distributions)
-streamlit    # 2_Explore page
-
-# Student 5 (Ghadah) - Evaluation & Grad-CAM
-tensorflow
-scikit-learn
-matplotlib
-seaborn
-opencv-python

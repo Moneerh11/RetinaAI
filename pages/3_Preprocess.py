@@ -284,127 +284,38 @@ st.markdown(
 
 st.subheader("Before and After Preprocessing")
 
+DEMO_DIR = DATA_DIR / "demo_images"
 
-if len(original) > 0:
+selected_grade = st.selectbox(
+    "Select Disease Grade",
+    options=[0, 1, 2, 3, 4],
+    format_func=lambda grade: f"Grade {grade}"
+)
 
-    available = original.dropna(
-        subset=[
-            "image_path",
-            "processed_image_path"
-        ]
-    ).copy()
+before_path = DEMO_DIR / f"grade_{selected_grade}_before.jpg"
+after_path = DEMO_DIR / f"grade_{selected_grade}_after.jpg"
 
-    if len(available) > 0:
+col1, col2 = st.columns(2)
 
-        available_grades = sorted(
-            available["classe"].dropna().unique()
-        )
+with col1:
+    st.markdown("**Original Image**")
 
-        selected_grade = st.selectbox(
-            "Select Disease Grade",
-            available_grades,
-            format_func=lambda grade: f"Grade {grade}"
-        )
-
-        grade_images = available[
-            available["classe"] == selected_grade
-        ].reset_index(drop=True)
-
-        selected_index = st.selectbox(
-            "Select Image",
-            options=list(range(len(grade_images))),
-            format_func=lambda index: str(
-                grade_images.iloc[index]["image_id"]
-            )
-        )
-
-        selected_row = grade_images.iloc[selected_index]
-
-        # Read original and processed images
-        before_image = read_image(
-            selected_row["image_path"]
-        )
-
-        after_image = read_image(
-            selected_row["processed_image_path"]
-        )
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-
-            st.markdown("**Original Image**")
-
-            if before_image is not None:
-
-                st.image(
-                    before_image,
-                    use_container_width=True
-                )
-
-            else:
-
-                st.warning(
-                    "Original image could not be found."
-                )
-
-        with col2:
-
-            st.markdown("**Preprocessed Image**")
-
-            if after_image is not None:
-
-                st.image(
-                    after_image,
-                    use_container_width=True
-                )
-
-            else:
-
-                st.warning(
-                    "Processed image could not be found."
-                )
-
-        # Show paths only if an image is missing
-        if before_image is None or after_image is None:
-
-            with st.expander("Image Path Information"):
-
-                st.write("Project directory:")
-                st.code(str(PROJECT_ROOT))
-
-                st.write("Original path in CSV:")
-                st.code(str(selected_row["image_path"]))
-
-                st.write("Resolved original path:")
-                st.code(
-                    str(resolve_path(selected_row["image_path"]))
-                )
-
-                st.write("Processed path in CSV:")
-                st.code(
-                    str(selected_row["processed_image_path"])
-                )
-
-                st.write("Resolved processed path:")
-                st.code(
-                    str(resolve_path(
-                        selected_row["processed_image_path"]
-                    ))
-                )
-
+    if before_path.exists():
+        st.image(str(before_path), use_container_width=True)
     else:
+        st.warning("Original image is not available.")
 
-        st.warning(
-            "No images with valid paths were found in the metadata."
-        )
+with col2:
+    st.markdown("**Preprocessed Image**")
 
-else:
+    if after_path.exists():
+        st.image(str(after_path), use_container_width=True)
+    else:
+        st.warning("Preprocessed image is not available.")
 
-    st.warning("No original images found.")
+st.caption("One representative image pair is displayed for each disease grade.")
 
 st.divider()
-
 
 # =====================================================
 # 9. Dataset Splitting

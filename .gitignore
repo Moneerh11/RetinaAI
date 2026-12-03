@@ -224,7 +224,15 @@ __marimo__/
 # Dataset files
 /data/*
 !/data/cleaned_metadata.csv
+!/data/balanced_metadata.csv
 
 .pytest_cache/
 __pycache__/
-*.png
+*.png 
+
+
+!/results/confusion_matrix.png
+!/results/confusion_matrix_normalized.png
+
+!/data/demo_images/
+!/data/demo_images/*.jpg
