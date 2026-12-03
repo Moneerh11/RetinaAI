@@ -1,7 +1,7 @@
 """
 Evaluation module for Diabetic Retinopathy Screening (Student 5 - Ghadah).
-Computes classification metrics, generates confusion matrix plots, and extracts
-misclassified samples for error analysis.
+Computes classification metrics, generates confusion matrix plots, extracts
+misclassified samples, and evaluates the trained EfficientNetB0 model.
 """
 
 import json
@@ -13,6 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
+import tensorflow as tf
 from sklearn.metrics import (
     accuracy_score,
     classification_report,
@@ -20,12 +21,17 @@ from sklearn.metrics import (
     precision_recall_fscore_support,
 )
 
-# Configure module logger
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_MODEL_PATH = PROJECT_ROOT / "models" / "efficientnetb0_dr.keras"
+DEFAULT_SPLIT_CSV = PROJECT_ROOT / "data" / "split_metadata.csv"
+RESULTS_DIR = PROJECT_ROOT / "results"
+IMAGE_SIZE = (224, 224)
 
 DR_CLASS_NAMES: Dict[int, str] = {
     0: "No DR (0)",
@@ -54,18 +60,7 @@ def compute_classification_metrics(
     y_pred: np.ndarray | List[int],
     valid_classes: Optional[List[int]] = None,
 ) -> Dict[str, Any]:
-    """
-    Compute overall and per-class evaluation metrics.
-
-    Args:
-        y_true: Ground truth class labels.
-        y_pred: Model predicted class labels.
-        valid_classes: List of expected class IDs (default [0, 1, 2, 3, 4]).
-
-    Returns:
-        Dictionary containing accuracy, macro/weighted precision, recall, F1,
-        and per-class report.
-    """
+    """Compute overall and per-class evaluation metrics."""
     y_true_arr = np.asarray(y_true)
     y_pred_arr = np.asarray(y_pred)
 
@@ -122,9 +117,7 @@ def plot_confusion_matrix(
     normalize: bool = False,
     save_path: Optional[str] = None,
 ) -> plt.Figure:
-    """
-    Generate a Confusion Matrix heatmap figure for Streamlit and report export.
-    """
+    """Generate a Confusion Matrix heatmap figure."""
     labels = valid_classes if valid_classes is not None else [0, 1, 2, 3, 4]
     tick_labels = [DR_CLASS_NAMES.get(c, str(c)) for c in labels]
 
@@ -173,9 +166,7 @@ def extract_misclassified_samples(
     y_probs: Optional[np.ndarray] = None,
     top_n: int = 10,
 ) -> pd.DataFrame:
-    """
-    Identify and return misclassified samples for qualitative error analysis.
-    """
+    """Identify and return misclassified samples for qualitative error analysis."""
     if len(df_test) != len(y_true) or len(y_true) != len(y_pred):
         raise ValueError("df_test, y_true, and y_pred must have the same length.")
 
@@ -191,7 +182,11 @@ def extract_misclassified_samples(
         results["confidence"] = np.max(probs_arr, axis=1).round(4)
 
     misclassified = results[results["true_label"] != results["pred_label"]].copy()
-    sort_cols = ["severity_gap", "confidence"] if "confidence" in misclassified else ["severity_gap"]
+    sort_cols = (
+        ["severity_gap", "confidence"]
+        if "confidence" in misclassified
+        else ["severity_gap"]
+    )
     misclassified = misclassified.sort_values(by=sort_cols, ascending=False).head(top_n)
 
     logger.info(
@@ -202,15 +197,114 @@ def extract_misclassified_samples(
     return misclassified
 
 
-if __name__ == "__main__":
-    # Quick sanity check using sample data
-    cfg = load_config()
-    sample_true = [0, 0, 1, 2, 2, 3, 4, 1, 0, 3]
-    sample_pred = [0, 1, 1, 2, 3, 3, 4, 0, 0, 2]
-    metrics = compute_classification_metrics(
-        sample_true, sample_pred, valid_classes=cfg["valid_classes"]
+def evaluate_model_on_test_split(
+    model_path: Path = DEFAULT_MODEL_PATH,
+    split_csv_path: Path = DEFAULT_SPLIT_CSV,
+    save_artifacts: bool = True,
+) -> Dict[str, Any]:
+    """
+    Load the trained model and run full evaluation on the test split from split_metadata.csv.
+    """
+    if not Path(model_path).exists():
+        raise FileNotFoundError(f"Trained model not found at {model_path}")
+    if not Path(split_csv_path).exists():
+        raise FileNotFoundError(
+            f"Split metadata not found at {split_csv_path}. Run preprocessing/split first."
+        )
+
+    df = pd.read_csv(split_csv_path)
+    test_df = df[df["split"] == "test"].copy().reset_index(drop=True)
+    if test_df.empty:
+        raise ValueError("No rows with split == 'test' found in split_metadata.csv.")
+
+    test_df["full_image_path"] = test_df["processed_image_path"].apply(
+        lambda p: str(PROJECT_ROOT / Path(str(p).replace("\\", "/")))
     )
-    print("Test Metrics:", json.dumps(metrics["accuracy"], indent=2))
-    fig = plot_confusion_matrix(sample_true, sample_pred, valid_classes=cfg["valid_classes"])
-    plt.close(fig)
-    print("evaluation.py ran successfully!")
+    test_df["classe"] = test_df["classe"].astype(int)
+
+    def _load_test_image(path_tensor):
+        img_bytes = tf.io.read_file(path_tensor)
+        img = tf.io.decode_image(img_bytes, channels=3, expand_animations=False)
+        img = tf.image.resize(img, IMAGE_SIZE)
+        return tf.cast(img, tf.float32)
+
+    ds = (
+        tf.data.Dataset.from_tensor_slices(test_df["full_image_path"].values)
+        .map(_load_test_image, num_parallel_calls=tf.data.AUTOTUNE)
+        .batch(16)
+        .prefetch(tf.data.AUTOTUNE)
+    )
+
+    logger.info("Loading model from %s...", model_path)
+    model = tf.keras.models.load_model(str(model_path))
+
+    logger.info("Running inference on %d test images...", len(test_df))
+    y_probs = model.predict(ds, verbose=0)
+    y_pred = np.argmax(y_probs, axis=1)
+    y_true = test_df["classe"].values
+
+    metrics = compute_classification_metrics(y_true, y_pred)
+    metrics["total_test_samples"] = int(len(test_df))
+
+    misclassified_df = extract_misclassified_samples(
+        test_df, y_true, y_pred, y_probs=y_probs, top_n=15
+    )
+
+    if save_artifacts:
+        RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        summary_path = RESULTS_DIR / "evaluation_summary.json"
+        with summary_path.open("w", encoding="utf-8") as f:
+            json.dump(metrics, f, indent=2)
+
+        cm_fig = plot_confusion_matrix(
+            y_true, y_pred, save_path=str(RESULTS_DIR / "confusion_matrix.png")
+        )
+        plt.close(cm_fig)
+
+        cm_norm_fig = plot_confusion_matrix(
+            y_true,
+            y_pred,
+            normalize=True,
+            save_path=str(RESULTS_DIR / "confusion_matrix_normalized.png"),
+        )
+        plt.close(cm_norm_fig)
+
+        cols_to_save = [
+            c
+            for c in [
+                "processed_image_path",
+                "true_label",
+                "pred_label",
+                "true_name",
+                "pred_name",
+                "severity_gap",
+                "confidence",
+            ]
+            if c in misclassified_df.columns
+        ]
+        misclassified_df[cols_to_save].to_csv(
+            RESULTS_DIR / "misclassified_samples.csv", index=False
+        )
+        logger.info("Saved evaluation artifacts to %s", RESULTS_DIR)
+
+    return {
+        "metrics": metrics,
+        "y_true": y_true,
+        "y_pred": y_pred,
+        "y_probs": y_probs,
+        "test_df": test_df,
+        "misclassified_df": misclassified_df,
+    }
+
+
+if __name__ == "__main__":
+    if DEFAULT_MODEL_PATH.exists() and DEFAULT_SPLIT_CSV.exists():
+        output = evaluate_model_on_test_split()
+        print("Real Test Evaluation Summary:")
+        print(json.dumps({k: v for k, v in output["metrics"].items() if k != "per_class_report"}, indent=2))
+    else:
+        print("Running quick sanity check (split_metadata.csv not found locally yet)...")
+        sample_true = [0, 0, 1, 2, 2, 3, 4, 1, 0, 3]
+        sample_pred = [0, 1, 1, 2, 3, 3, 4, 0, 0, 2]
+        m = compute_classification_metrics(sample_true, sample_pred)
+        print("Sanity Check Accuracy:", m["accuracy"])
