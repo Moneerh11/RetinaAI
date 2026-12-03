@@ -1,0 +1,16 @@
+processed_image_path,true_label,pred_label,true_name,pred_name,severity_gap,confidence
+data\processed_images\JCM8DYP702.png,3,0,Severe (3),No DR (0),3,0.4606
+data\processed_images\WDEGVJQ501.png,0,3,No DR (0),Severe (3),3,0.4416
+data\processed_images\CDXKZX7502.png,3,0,Severe (3),No DR (0),3,0.4396
+data\processed_images\RQLMYYRJ01.png,0,3,No DR (0),Severe (3),3,0.4206
+data\processed_images\QQXYQHH501.png,3,0,Severe (3),No DR (0),3,0.4195
+data\processed_images\UZ2YDERH02.png,3,0,Severe (3),No DR (0),3,0.4096
+data\processed_images\G984AMB302.png,3,0,Severe (3),No DR (0),3,0.4058
+data\processed_images\NQSU8DKL01.png,3,0,Severe (3),No DR (0),3,0.3891
+data\processed_images\RQLMYYRJ02.png,0,3,No DR (0),Severe (3),3,0.375
+data\processed_images\R2NDBQPR02.png,3,0,Severe (3),No DR (0),3,0.3589
+data\processed_images\8D9F8JDP02.png,3,0,Severe (3),No DR (0),3,0.3568
+data\processed_images\CE7ER92H01.png,0,3,No DR (0),Severe (3),3,0.3311
+data\processed_images\WD4DKS4E02.png,3,0,Severe (3),No DR (0),3,0.324
+data\processed_images\FELHJH2802.png,2,4,Moderate (2),Proliferative (4),2,0.7735
+data\processed_images\JDXN948301.png,2,4,Moderate (2),Proliferative (4),2,0.7326

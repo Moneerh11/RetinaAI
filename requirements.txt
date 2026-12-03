@@ -17,3 +17,10 @@ pytest
 matplotlib   # class distribution plots and image grids
 seaborn      # statistical plots (brightness and size distributions)
 streamlit    # 2_Explore page
+
+# Student 5 (Ghadah) - Evaluation & Grad-CAM
+tensorflow
+scikit-learn
+matplotlib
+seaborn
+opencv-python
