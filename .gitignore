@@ -222,7 +222,8 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 # Dataset files
-/data/
+/data/*
+!/data/cleaned_metadata.csv
 
 .pytest_cache/
 __pycache__/
