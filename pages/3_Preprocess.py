@@ -5,6 +5,9 @@ import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
 from PIL import Image
+from ui_theme import apply_theme
+
+apply_theme()
 
 
 # =====================================================
@@ -14,7 +17,7 @@ from PIL import Image
 st.set_page_config(
     page_title="RetinaAI - Preprocessing",
     page_icon="👁️",
-    layout="wide"
+    layout="wide",
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -24,7 +27,78 @@ METADATA_PATH = DATA_DIR / "balanced_metadata.csv"
 
 
 # =====================================================
-# 2. Load Metadata
+# 2. Visual Theme
+# =====================================================
+
+st.markdown(
+    """
+    <style>
+    :root {
+        --burgundy: #762D43;
+        --dusty-rose: #B97888;
+        --light-pink: #F5E7EA;
+        --off-white: #FCF9F7;
+        --coral: #D98A82;
+        --charcoal: #39343A;
+    }
+
+    .stApp {
+        background-color: var(--off-white);
+        color: var(--charcoal);
+    }
+
+    h1, h2, h3 {
+        color: var(--burgundy) !important;
+    }
+
+    [data-testid="stMetric"] {
+        background-color: #F5E7EA;
+        border: 1px solid #E9D3D9;
+        border-radius: 12px;
+        padding: 16px;
+    }
+
+    [data-testid="stMetricLabel"] {
+        color: #762D43 !important;
+    }
+
+    [data-testid="stMetricValue"] {
+        color: #39343A !important;
+    }
+
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        border-color: #E9D3D9;
+        border-radius: 12px;
+    }
+
+    div.stButton > button {
+        background-color: #762D43;
+        color: white;
+        border: none;
+        border-radius: 8px;
+    }
+
+    div.stButton > button:hover {
+        background-color: #B97888;
+        color: white;
+        border: none;
+    }
+
+    div[data-baseweb="select"] > div {
+        border-radius: 8px;
+    }
+
+    hr {
+        border-color: #E9D3D9;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# =====================================================
+# 3. Load Metadata
 # =====================================================
 
 @st.cache_data
@@ -41,7 +115,7 @@ def load_data():
         "image_path",
         "processed_image_path",
         "is_augmented",
-        "split"
+        "split",
     ]
 
     missing_columns = [
@@ -58,7 +132,7 @@ def load_data():
 
 
 # =====================================================
-# 3. Resolve Image Paths
+# 4. Resolve Image Paths
 # =====================================================
 
 def resolve_path(path):
@@ -68,7 +142,6 @@ def resolve_path(path):
 
     raw_path = str(path).strip()
 
-    # Normalize Windows and Unix separators
     normalized_path = raw_path.replace("\\", "/")
 
     saved_path = Path(normalized_path)
@@ -93,19 +166,12 @@ def resolve_path(path):
 
     # Common image locations
     candidates.extend([
-
         DATA_DIR / "Fundus_FDR26" / "images" / filename,
-
         DATA_DIR / "processed_images" / filename,
-
         DATA_DIR / "raw_images" / filename,
-
         DATA_DIR / "images" / filename,
-
         DATA_DIR / "balanced_augmented_images" / "train" / filename,
-
-        DATA_DIR / "augmented_images" / "train" / filename
-
+        DATA_DIR / "augmented_images" / "train" / filename,
     ])
 
     # Check possible locations
@@ -126,7 +192,7 @@ def resolve_path(path):
 
 
 # =====================================================
-# 4. Read Images Using PIL
+# 5. Read Images Using PIL
 # =====================================================
 
 def read_image(path):
@@ -147,10 +213,10 @@ def read_image(path):
 
 
 # =====================================================
-# 5. Load Dataset
+# 6. Page Header and Load Dataset
 # =====================================================
 
-st.title("🧬 Image Preprocessing")
+st.title("Image Preprocessing")
 
 st.markdown(
     """
@@ -161,7 +227,6 @@ st.markdown(
 )
 
 st.divider()
-
 
 try:
 
@@ -184,10 +249,9 @@ if df is None:
 
 
 # =====================================================
-# 6. Clean and Organize Metadata
+# 7. Clean and Organize Metadata
 # =====================================================
 
-# Convert augmentation column to Boolean
 df["is_augmented"] = (
     df["is_augmented"]
     .astype(str)
@@ -196,7 +260,6 @@ df["is_augmented"] = (
     .isin(["true", "1", "yes"])
 )
 
-# Normalize split names
 df["split"] = (
     df["split"]
     .astype(str)
@@ -228,7 +291,7 @@ test = df[
 
 
 # =====================================================
-# 7. Dataset Overview
+# 8. Dataset Overview
 # =====================================================
 
 st.header("1. Dataset Overview")
@@ -264,7 +327,7 @@ st.divider()
 
 
 # =====================================================
-# 8. Image Preprocessing
+# 9. Image Preprocessing
 # =====================================================
 
 st.header("2. Image Preprocessing")
@@ -284,41 +347,108 @@ st.markdown(
 
 st.subheader("Before and After Preprocessing")
 
-DEMO_DIR = DATA_DIR / "demo_images"
+st.markdown(
+    "Select a disease grade and an image to compare its original "
+    "and preprocessed versions."
+)
+
+# Grade selection
+available_grades = sorted(
+    df["classe"].dropna().unique().tolist()
+)
+
+if not available_grades:
+    st.warning("No disease grades are available.")
+    st.stop()
 
 selected_grade = st.selectbox(
     "Select Disease Grade",
-    options=[0, 1, 2, 3, 4],
-    format_func=lambda grade: f"Grade {grade}"
+    options=available_grades,
+    format_func=lambda grade: f"Grade {grade}",
 )
 
-before_path = DEMO_DIR / f"grade_{selected_grade}_before.jpg"
-after_path = DEMO_DIR / f"grade_{selected_grade}_after.jpg"
+# Get ALL images belonging to the selected grade
+grade_images = (
+    df[df["classe"] == selected_grade]
+    .reset_index(drop=True)
+)
 
-col1, col2 = st.columns(2)
+st.caption(
+    f"{len(grade_images):,} images available in Grade {selected_grade}."
+)
 
-with col1:
-    st.markdown("**Original Image**")
+if grade_images.empty:
 
-    if before_path.exists():
-        st.image(str(before_path), use_container_width=True)
-    else:
-        st.warning("Original image is not available.")
+    st.warning("No images are available for this grade.")
 
-with col2:
-    st.markdown("**Preprocessed Image**")
+else:
 
-    if after_path.exists():
-        st.image(str(after_path), use_container_width=True)
-    else:
-        st.warning("Preprocessed image is not available.")
+    # Allow selection from all records in this grade
+    selected_index = st.selectbox(
+        "Choose an Image",
+        options=list(range(len(grade_images))),
+        format_func=lambda index: str(
+    grade_images.iloc[index]["image_id"]
+    ),
+    )
 
-st.caption("One representative image pair is displayed for each disease grade.")
+    selected_row = grade_images.iloc[selected_index]
+
+    st.caption(
+        f"Image ID: {selected_row['image_id']} "
+        f"| Dataset split: {selected_row['split'].title()}"
+    )
+
+    # Read selected original and processed images
+    before_image = read_image(
+        selected_row["image_path"]
+    )
+
+    after_image = read_image(
+        selected_row["processed_image_path"]
+    )
+
+    col1, col2 = st.columns(2, gap="large")
+
+    with col1:
+
+        st.markdown("**Original Image**")
+
+        if before_image is not None:
+
+            st.image(
+                before_image,
+                use_container_width=True,
+            )
+
+        else:
+
+            st.warning(
+                "The original image could not be found or opened."
+            )
+
+    with col2:
+
+        st.markdown("**Preprocessed Image**")
+
+        if after_image is not None:
+
+            st.image(
+                after_image,
+                use_container_width=True,
+            )
+
+        else:
+
+            st.warning(
+                "The preprocessed image could not be found or opened."
+            )
 
 st.divider()
 
+
 # =====================================================
-# 9. Dataset Splitting
+# 10. Dataset Splitting
 # =====================================================
 
 st.header("3. Dataset Splitting")
@@ -356,20 +486,21 @@ split_data = pd.DataFrame({
     "Dataset": [
         "Training",
         "Validation",
-        "Testing"
+        "Testing",
     ],
     "Images": [
         len(train),
         len(validation),
-        len(test)
-    ]
+        len(test),
+    ],
 })
 
 fig, ax = plt.subplots(figsize=(8, 4))
 
 ax.bar(
     split_data["Dataset"],
-    split_data["Images"]
+    split_data["Images"],
+    color="#B97888",
 )
 
 ax.set_title("Dataset Split Distribution")
@@ -382,7 +513,7 @@ st.divider()
 
 
 # =====================================================
-# 10. Training Class Distribution
+# 11. Training Class Distribution
 # =====================================================
 
 st.header("4. Training Class Distribution")
@@ -410,7 +541,7 @@ class_distribution = pd.DataFrame({
         f"Grade {grade}"
         for grade in class_counts.index
     ],
-    "Number of Images": class_counts.values
+    "Number of Images": class_counts.values,
 })
 
 col1, col2 = st.columns([2, 1])
@@ -421,7 +552,8 @@ with col1:
 
     ax.bar(
         class_distribution["Disease Grade"],
-        class_distribution["Number of Images"]
+        class_distribution["Number of Images"],
+        color="#B97888",
     )
 
     ax.set_title("Balanced Training Class Distribution")
@@ -438,7 +570,7 @@ with col2:
     st.dataframe(
         class_distribution,
         hide_index=True,
-        use_container_width=True
+        use_container_width=True,
     )
 
     if (
@@ -460,7 +592,7 @@ st.divider()
 
 
 # =====================================================
-# 11. Validation and Testing Distribution
+# 12. Validation and Testing Distribution
 # =====================================================
 
 st.header("5. Validation and Testing Distribution")
@@ -481,7 +613,7 @@ with col1:
 
     st.dataframe(
         validation_counts.rename("Images"),
-        use_container_width=True
+        use_container_width=True,
     )
 
 with col2:
@@ -498,7 +630,7 @@ with col2:
 
     st.dataframe(
         test_counts.rename("Images"),
-        use_container_width=True
+        use_container_width=True,
     )
 
 st.caption(
@@ -510,7 +642,7 @@ st.divider()
 
 
 # =====================================================
-# 12. Data Augmentation
+# 13. Data Augmentation
 # =====================================================
 
 st.header("6. Data Augmentation")
@@ -556,7 +688,7 @@ st.divider()
 
 
 # =====================================================
-# 13. Final Summary
+# 14. Final Summary
 # =====================================================
 
 st.header("7. Preprocessing Summary")
@@ -568,7 +700,7 @@ summary = pd.DataFrame({
         "Final Dataset",
         "Training Set",
         "Validation Set",
-        "Testing Set"
+        "Testing Set",
     ],
 
     "Number of Images": [
@@ -577,14 +709,14 @@ summary = pd.DataFrame({
         len(df),
         len(train),
         len(validation),
-        len(test)
-    ]
+        len(test),
+    ],
 })
 
 st.dataframe(
     summary,
     hide_index=True,
-    use_container_width=True
+    use_container_width=True,
 )
 
 st.success(
