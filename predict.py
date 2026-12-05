@@ -49,6 +49,8 @@ def preprocess_image(image):
 
     # Convert PIL image to RGB array
     image = image.convert("RGB")
+    if image.width == 0 or image.height == 0:
+        raise ValueError("Invalid image dimensions.")
     image_array = np.array(image)
 
     # Convert RGB to BGR to match training preprocessing
@@ -160,6 +162,11 @@ def predict_image(image, model):
         image_array,
         verbose=0
     )
+    if predictions.shape != (1, len(CLASS_NAMES)):
+        raise ValueError("Unexpected model output shape.")
+
+    if not np.all(np.isfinite(predictions)):
+        raise ValueError("Model returned invalid predictions.")
 
     # Get predicted class
     predicted_class = int(
@@ -169,6 +176,9 @@ def predict_image(image, model):
     # Get confidence
     confidence = float(
         predictions[0][predicted_class]
+    )
+    confidence = float(
+    np.clip(confidence, 0.0, 1.0)
     )
 
     return {

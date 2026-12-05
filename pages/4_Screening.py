@@ -1,23 +1,22 @@
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
 import streamlit as st
 from PIL import Image
-from pathlib import Path
 
 from predict import load_trained_model, predict_image
 from ui_theme import apply_theme
-
-apply_theme()
-
-
-# ==========================================
-# 1. Page Configuration
-# ==========================================
 
 st.set_page_config(
     page_title="RetinaAI - Screening",
     page_icon="👁️",
     layout="wide"
 )
+
+apply_theme()
 
 
 # ==========================================
@@ -243,7 +242,7 @@ if uploaded_file is not None:
 
                         st.metric(
                             "Predicted Grade",
-                            result["class"]
+                            f"Grade {result['class']}"
                         )
 
                     with result_col2:
