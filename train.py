@@ -3,7 +3,6 @@ import pandas as pd
 import tensorflow as tf
 
 from pathlib import Path
-from sklearn.utils.class_weight import compute_class_weight
 from sklearn.metrics import classification_report, confusion_matrix
 
 from src.model import build_model
@@ -15,12 +14,13 @@ from src.model import build_model
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 
-CSV_PATH = PROJECT_ROOT / "data" / "split_metadata.csv"
+CSV_PATH = PROJECT_ROOT / "data" / "balanced_metadata.csv"
 
+# Unified model name with predict.py and Screening page
 MODEL_PATH = (
     PROJECT_ROOT
     / "models"
-    / "efficientnetb0_dr_augmented_final_v2.keras"
+    / "efficientnetb0_dr.keras"
 )
 
 IMAGE_SIZE = (224, 224)
@@ -32,7 +32,6 @@ RANDOM_SEED = 42
 
 tf.keras.utils.set_random_seed(RANDOM_SEED)
 
-# Create models directory if it does not exist
 MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 
@@ -40,13 +39,38 @@ MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
 # 2. Load Metadata
 # ==========================================
 
-df = pd.read_csv(CSV_PATH)
+def load_metadata():
 
-print("\nDataset loaded successfully.")
-print("Total images:", len(df))
+    if not CSV_PATH.exists():
+        raise FileNotFoundError(
+            f"Metadata file not found: {CSV_PATH}"
+        )
 
-print("\nSplit distribution:")
-print(df["split"].value_counts())
+    df = pd.read_csv(CSV_PATH)
+
+    required_columns = [
+        "processed_image_path",
+        "classe",
+        "split"
+    ]
+
+    missing_columns = [
+        col for col in required_columns
+        if col not in df.columns
+    ]
+
+    if missing_columns:
+        raise ValueError(
+            f"Missing columns in CSV: {missing_columns}"
+        )
+
+    print("\nDataset loaded successfully.")
+    print("Total records:", len(df))
+
+    print("\nSplit distribution:")
+    print(df["split"].value_counts())
+
+    return df
 
 
 # ==========================================
@@ -56,53 +80,88 @@ print(df["split"].value_counts())
 def prepare_dataframe(dataframe, split_name):
 
     split_df = dataframe[
-        dataframe["split"] == split_name
+        dataframe["split"].astype(str).str.strip() == split_name
     ].copy()
 
-    split_df["processed_image_path"] = split_df[
-        "processed_image_path"
-    ].apply(
-        lambda path: str(
-            PROJECT_ROOT / Path(str(path).replace("\\", "/"))
+    if split_df.empty:
+        raise ValueError(
+            f"{split_name} dataset is empty!"
         )
+
+    # Resolve image paths
+    def resolve_path(path):
+
+        if pd.isna(path):
+            raise ValueError(
+                "An image path is missing in the metadata."
+            )
+
+        path = Path(
+            str(path).replace("\\", "/")
+        )
+
+        if not path.is_absolute():
+            path = PROJECT_ROOT / path
+
+        return str(path.resolve())
+
+    split_df["processed_image_path"] = (
+        split_df["processed_image_path"].apply(resolve_path)
     )
 
     split_df["classe"] = split_df["classe"].astype(int)
 
+    # Validate class labels
+    if not split_df["classe"].between(0, NUM_CLASSES - 1).all():
+        raise ValueError(
+            "Invalid class labels. Expected labels from 0 to 4."
+        )
+
     return split_df
 
 
-train_df = prepare_dataframe(df, "train")
-val_df = prepare_dataframe(df, "validation")
-test_df = prepare_dataframe(df, "test")
+# ==========================================
+# 4. Validate Image Paths
+# ==========================================
 
-# التأكد من أن جميع مجموعات البيانات تحتوي على صور
+def validate_image_paths(dataframe):
 
-assert len(train_df) > 0, "Training dataset is empty!"
-assert len(val_df) > 0, "Validation dataset is empty!"
-assert len(test_df) > 0, "Test dataset is empty!"
+    missing_paths = [
+        path
+        for path in dataframe["processed_image_path"]
+        if not Path(path).is_file()
+    ]
 
-print("\nAll datasets loaded successfully!")
+    if missing_paths:
 
+        print("\nMissing image files:")
 
-print("\nNumber of images:")
-print("Training:", len(train_df))
-print("Validation:", len(val_df))
-print("Testing:", len(test_df))
+        for path in missing_paths[:10]:
+            print(path)
+
+        raise FileNotFoundError(
+            f"{len(missing_paths)} image files were not found."
+        )
+
+    print("All image paths are valid.")
 
 
 # ==========================================
-# 4. Load and Resize Images
+# 5. Load and Resize Images
 # ==========================================
 
 def load_image(image_path, label):
 
     image = tf.io.read_file(image_path)
 
-    image = tf.io.decode_png(
+    # Supports PNG, JPG, and JPEG
+    image = tf.io.decode_image(
         image,
-        channels=3
+        channels=3,
+        expand_animations=False
     )
+
+    image.set_shape([None, None, 3])
 
     image = tf.image.resize(
         image,
@@ -112,42 +171,6 @@ def load_image(image_path, label):
     image = tf.cast(
         image,
         tf.float32
-    )
-
-    return image, label
-
-
-# ==========================================
-# 5. Data Augmentation
-# ==========================================
-
-data_augmentation = tf.keras.Sequential([
-
-    tf.keras.layers.RandomFlip(
-        "horizontal"
-    ),
-
-    tf.keras.layers.RandomRotation(
-        factor=0.08
-    ),
-
-    tf.keras.layers.RandomZoom(
-        height_factor=0.1,
-        width_factor=0.1
-    ),
-
-    tf.keras.layers.RandomContrast(
-        factor=0.15
-    )
-
-])
-
-
-def augment_image(image, label):
-
-    image = data_augmentation(
-        image,
-        training=True
     )
 
     return image, label
@@ -165,7 +188,7 @@ def create_dataset(dataframe, training=False):
 
     labels = dataframe[
         "classe"
-    ].values
+    ].values.astype(np.int32)
 
     dataset = tf.data.Dataset.from_tensor_slices(
         (image_paths, labels)
@@ -176,16 +199,15 @@ def create_dataset(dataframe, training=False):
         num_parallel_calls=tf.data.AUTOTUNE
     )
 
+    # Shuffle training data only.
+    # Augmentation has already been performed
+    # and saved by the preprocessing stage.
+
     if training:
 
         dataset = dataset.shuffle(
             buffer_size=len(dataframe),
             seed=RANDOM_SEED
-        )
-
-        dataset = dataset.map(
-            augment_image,
-            num_parallel_calls=tf.data.AUTOTUNE
         )
 
     dataset = dataset.batch(
@@ -199,218 +221,232 @@ def create_dataset(dataframe, training=False):
     return dataset
 
 
-train_dataset = create_dataset(
-    train_df,
-    training=True
-)
-
-val_dataset = create_dataset(
-    val_df
-)
-
-test_dataset = create_dataset(
-    test_df
-)
-
-
 # ==========================================
-# 7. Calculate Class Weights
+# 7. Build Model
 # ==========================================
 
-class_weights = compute_class_weight(
-    class_weight="balanced",
-    classes=np.unique(train_df["classe"]),
-    y=train_df["classe"]
-)
+def create_model():
 
-class_weights = {
-    int(class_id): float(weight)
-    for class_id, weight in zip(
-        np.unique(train_df["classe"]),
-        class_weights
+    model = build_model(
+        input_shape=(224, 224, 3),
+        num_classes=NUM_CLASSES
     )
-}
 
-print("\nClass weights:")
-print(class_weights)
+    model.summary()
 
-
-# ==========================================
-# 8. Build Model
-# ==========================================
-
-model = build_model(
-    input_shape=(224, 224, 3),
-    num_classes=NUM_CLASSES
-)
-
-model.summary()
+    return model
 
 
 # ==========================================
-# 9. Training Callbacks
+# 8. Training Callbacks
 # ==========================================
 
-checkpoint_callback = tf.keras.callbacks.ModelCheckpoint(
+def get_callbacks():
 
-    filepath=str(MODEL_PATH),
+    checkpoint_callback = tf.keras.callbacks.ModelCheckpoint(
 
-    monitor="val_loss",
+        filepath=str(MODEL_PATH),
 
-    save_best_only=True,
+        monitor="val_loss",
 
-    mode="min",
+        save_best_only=True,
 
-    verbose=1
+        mode="min",
 
-)
+        verbose=1
 
+    )
 
-early_stopping_callback = tf.keras.callbacks.EarlyStopping(
+    early_stopping_callback = tf.keras.callbacks.EarlyStopping(
 
-    monitor="val_loss",
+        monitor="val_loss",
 
-    patience=5,
+        patience=5,
 
-    restore_best_weights=True,
+        restore_best_weights=True,
 
-    mode="min",
+        mode="min",
 
-    verbose=1
+        verbose=1
 
-)
+    )
 
+    reduce_lr_callback = tf.keras.callbacks.ReduceLROnPlateau(
 
-reduce_lr_callback = tf.keras.callbacks.ReduceLROnPlateau(
+        monitor="val_loss",
 
-    monitor="val_loss",
+        factor=0.2,
 
-    factor=0.2,
+        patience=2,
 
-    patience=2,
+        min_lr=1e-7,
 
-    min_lr=1e-7,
+        mode="min",
 
-    mode="min",
+        verbose=1
 
-    verbose=1
+    )
 
-)
-
-
-# ==========================================
-# 10. Train Model
-# ==========================================
-
-history = model.fit(
-
-    train_dataset,
-
-    validation_data=val_dataset,
-
-    epochs=EPOCHS,
-
-    class_weight=class_weights,
-
-    callbacks=[
+    return [
         checkpoint_callback,
         early_stopping_callback,
         reduce_lr_callback
     ]
 
-)
-
 
 # ==========================================
-# 11. Load Best Model
+# 9. Evaluate Model
 # ==========================================
 
-print("\nLoading the best model checkpoint...")
+def evaluate_model(model, test_dataset, test_df):
 
-best_model = tf.keras.models.load_model(
-    str(MODEL_PATH)
-)
+    print("\nEvaluating model on test data...")
 
-print("Best model loaded successfully.")
+    test_loss, test_accuracy = model.evaluate(
+        test_dataset,
+        verbose=1
+    )
 
+    print("\nTest Results:")
+    print(f"Test Loss: {test_loss:.4f}")
+    print(f"Test Accuracy: {test_accuracy * 100:.2f}%")
 
-# ==========================================
-# 12. Evaluate on Test Dataset
-# ==========================================
+    # Generate predictions
+    print("\nGenerating predictions...")
 
-print("\nEvaluating model on test data...")
+    y_true = test_df["classe"].values
 
-test_loss, test_accuracy = best_model.evaluate(
-    test_dataset,
-    verbose=1
-)
+    y_probabilities = model.predict(
+        test_dataset,
+        verbose=1
+    )
 
-print("\nTest Results:")
-print(f"Test Loss: {test_loss:.4f}")
-print(f"Test Accuracy: {test_accuracy * 100:.2f}%")
+    y_pred = np.argmax(
+        y_probabilities,
+        axis=1
+    )
 
+    # Classification Report
+    print("\nClassification Report:")
 
-# ==========================================
-# 13. Predictions
-# ==========================================
+    print(
+        classification_report(
+            y_true,
+            y_pred,
+            labels=[0, 1, 2, 3, 4],
+            target_names=[
+                "Class 0",
+                "Class 1",
+                "Class 2",
+                "Class 3",
+                "Class 4"
+            ],
+            zero_division=0
+        )
+    )
 
-print("\nGenerating predictions...")
-
-y_true = test_df["classe"].values
-
-y_probabilities = best_model.predict(
-    test_dataset,
-    verbose=1
-)
-
-y_pred = np.argmax(
-    y_probabilities,
-    axis=1
-)
-
-
-# ==========================================
-# 14. Classification Report
-# ==========================================
-
-print("\nClassification Report:")
-
-print(
-    classification_report(
+    # Confusion Matrix
+    cm = confusion_matrix(
         y_true,
         y_pred,
-        labels=[0, 1, 2, 3, 4],
-        target_names=[
-            "Class 0",
-            "Class 1",
-            "Class 2",
-            "Class 3",
-            "Class 4"
-        ],
-        zero_division=0
+        labels=[0, 1, 2, 3, 4]
     )
-)
+
+    print("\nConfusion Matrix:")
+    print(cm)
 
 
 # ==========================================
-# 15. Confusion Matrix
+# 10. Main Training Function
 # ==========================================
 
-cm = confusion_matrix(
-    y_true,
-    y_pred,
-    labels=[0, 1, 2, 3, 4]
-)
+def main():
 
-print("\nConfusion Matrix:")
-print(cm)
+    print("\n========== RetinaAI Training ==========\n")
+
+    # Load metadata
+    df = load_metadata()
+
+    # Prepare datasets
+    train_df = prepare_dataframe(df, "train")
+    val_df = prepare_dataframe(df, "validation")
+    test_df = prepare_dataframe(df, "test")
+
+    print("\nNumber of images:")
+    print("Training:", len(train_df))
+    print("Validation:", len(val_df))
+    print("Testing:", len(test_df))
+
+    # Show class distribution
+    print("\nTraining class distribution:")
+    print(train_df["classe"].value_counts().sort_index())
+
+    # Validate image paths
+    validate_image_paths(train_df)
+    validate_image_paths(val_df)
+    validate_image_paths(test_df)
+
+    print("\nAll datasets are ready.")
+
+    # Create TensorFlow datasets
+    train_dataset = create_dataset(
+        train_df,
+        training=True
+    )
+
+    val_dataset = create_dataset(
+        val_df
+    )
+
+    test_dataset = create_dataset(
+        test_df
+    )
+
+    # Build model
+    print("\nBuilding EfficientNetB0 model...")
+
+    model = create_model()
+
+    # Train model
+    print("\nStarting model training...")
+
+    history = model.fit(
+
+        train_dataset,
+
+        validation_data=val_dataset,
+
+        epochs=EPOCHS,
+
+        callbacks=get_callbacks()
+
+    )
+
+    # Load best saved model
+    print("\nLoading the best model checkpoint...")
+
+    best_model = tf.keras.models.load_model(
+        str(MODEL_PATH)
+    )
+
+    print("Best model loaded successfully.")
+
+    # Evaluate on test data
+    evaluate_model(
+        best_model,
+        test_dataset,
+        test_df
+    )
+
+    print("\nTraining and evaluation completed successfully.")
+
+    print("\nBest model saved at:")
+    print(MODEL_PATH)
 
 
 # ==========================================
-# 16. Finish
+# 11. Run
 # ==========================================
 
-print("\nTraining and evaluation completed successfully.")
-
-print("\nBest model saved at:")
-print(MODEL_PATH)
+if __name__ == "__main__":
+    main()
