@@ -142,7 +142,8 @@ st.subheader("Sample Images per Grade")
 
 grade = st.selectbox(
     "Choose DR grade",
-    sorted(df["classe"].unique())
+    sorted(df["classe"].unique()),
+    key="sample_images_grade"
 )
 
 n = st.slider("Number of images", 1, 6, 4)
