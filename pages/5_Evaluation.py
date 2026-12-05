@@ -15,7 +15,7 @@ import streamlit as st
 from PIL import Image, UnidentifiedImageError
 from ui_theme import apply_theme
 
-apply_theme()
+
 
 # ==========================================
 # 1. Project Paths and Imports
@@ -50,6 +50,7 @@ st.set_page_config(
     layout="wide",
 )
 
+apply_theme()
 
 # ==========================================
 # 3. Visual Theme
@@ -132,44 +133,41 @@ CLASS_EXPLANATIONS = {
     0: {
         "name": "No Diabetic Retinopathy (Class 0)",
         "desc": (
-            "The heatmap shows no concentrated abnormal lesions; "
-            "the model focused on normal retinal background "
-            "and healthy blood vessels."
+            "The heatmap highlights the retinal regions "
+            "that contributed most to the model's prediction "
+            "of No Diabetic Retinopathy."
         ),
     },
 
     1: {
         "name": "Mild Diabetic Retinopathy (Class 1)",
         "desc": (
-            "Highlighted warm regions (red/yellow) indicate small "
-            "localized areas where early microaneurysms may be present."
+            "The heatmap shows the regions that influenced "
+            "the model's prediction of Mild Diabetic Retinopathy."
         ),
     },
 
     2: {
         "name": "Moderate Diabetic Retinopathy (Class 2)",
         "desc": (
-            "The model concentrated on multiple suspicious regions "
-            "along retinal vessels showing moderate vascular changes "
-            "or small hemorrhages."
+            "The highlighted regions indicate areas that "
+            "contributed to the model's Moderate DR prediction."
         ),
     },
 
     3: {
         "name": "Severe Diabetic Retinopathy (Class 3)",
         "desc": (
-            "Strong activation zones highlight widespread retinal "
-            "abnormalities and blocked blood vessel regions requiring "
-            "prompt specialist review."
+            "The heatmap identifies image regions that "
+            "influenced the model's Severe DR prediction."
         ),
     },
 
     4: {
         "name": "Proliferative Diabetic Retinopathy (Class 4)",
         "desc": (
-            "Intense heatmap focus reflects advanced retinal changes "
-            "and fragile abnormal vessel growth; urgent ophthalmologist "
-            "evaluation is advised."
+            "The highlighted regions show areas that "
+            "contributed to the model's Proliferative DR prediction."
         ),
     },
 }
@@ -377,7 +375,7 @@ else:
         "⚠️ Evaluation summary "
         "(`results/evaluation_summary.json`) is not generated yet. "
         "Run `py src/evaluation.py` locally after preparing "
-        "`data/split_metadata.csv`."
+        "`data/balanced_metadata.csv`."
     )
 
 
@@ -573,9 +571,10 @@ with st.expander(
           `Moderate (2)`) due to subtle visual differences in early
           microvascular lesions.
 
-        - **Class Imbalance:** The dataset has significantly more
-          `No DR (0)` and `Moderate (2)` samples compared to
-          `Severe (3)` and `Proliferative (4)` cases.
+       - **Class Distribution:** The training dataset was balanced
+         across all five severity grades. However, classification
+         performance varies between classes, with Moderate DR (Class 2)
+         showing the lowest F1-score.
 
         - **Image Quality Sensitivity:** Variations in fundus camera
           lighting, blur, or lens opacity can reduce attention accuracy

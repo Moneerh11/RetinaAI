@@ -7,6 +7,12 @@ import matplotlib.pyplot as plt
 from PIL import Image
 from ui_theme import apply_theme
 
+st.set_page_config(
+    page_title="RetinaAI - Preprocessing",
+    page_icon="👁️",
+    layout="wide",
+)
+
 apply_theme()
 
 
@@ -14,11 +20,7 @@ apply_theme()
 # 1. Page Configuration
 # =====================================================
 
-st.set_page_config(
-    page_title="RetinaAI - Preprocessing",
-    page_icon="👁️",
-    layout="wide",
-)
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
