@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MODEL_PATH = PROJECT_ROOT / "models" / "efficientnetb0_dr.keras"
-DEFAULT_SPLIT_CSV = PROJECT_ROOT / "data" / "split_metadata.csv"
+DEFAULT_SPLIT_CSV = PROJECT_ROOT / "data" / "balanced_metadata.csv"
 RESULTS_DIR = PROJECT_ROOT / "results"
 IMAGE_SIZE = (224, 224)
 
@@ -124,7 +124,8 @@ def plot_confusion_matrix(
     cm = confusion_matrix(y_true, y_pred, labels=labels)
     if normalize:
         row_sums = cm.sum(axis=1, keepdims=True)
-        cm_display = np.divide(cm, row_sums, where=row_sums != 0)
+        cm_display = np.zeros_like(cm, dtype=float)
+        np.divide(cm, row_sums, out=cm_display, where=row_sums != 0)
         fmt = ".2f"
         title = "Normalized Confusion Matrix (Diabetic Retinopathy)"
     else:
