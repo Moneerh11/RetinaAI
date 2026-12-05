@@ -381,10 +381,3 @@ It is not a medical diagnostic tool and should not replace professional evaluati
 
 The model's predictions are experimental and should not be used to make medical decisions.
 
-## 14. AI Usage Report
-
-The AI Usage Report documents the use of AI tools
-throughout the project, including prompts, generated
-suggestions, human review, corrections, and validation.
-
-See [AI Usage Report](AI_Usage_Report.pdf).
